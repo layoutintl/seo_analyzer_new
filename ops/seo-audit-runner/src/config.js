@@ -278,7 +278,7 @@ export function loadConfig(env = process.env) {
   // Broad channel mentions apply to every Slack alert and the final report:
   //   empty / missing          → `channel` (the default)
   //   explicit `none`           → emergency opt-out without disabling alerts
-  //   `channel`                → honored; one top-level <!channel> is added
+  //   `channel`                → honored in notification text and visible block
   //   `here` / `everyone`      → still ACCEPTED vocabulary but neutralized to
   //     `none`, so neither can become active by accident
   //   anything else            → hard error, so a typo can never be mistaken

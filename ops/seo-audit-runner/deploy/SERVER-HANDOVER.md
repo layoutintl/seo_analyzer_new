@@ -121,7 +121,8 @@ SLACK_BOT_TOKEN=<xoxb-your-bot-token>
 SLACK_CHANNEL_ID=<C0XXXXXXXXX>
 
 # Broad channel mention on Slack messages. `channel` is the default and adds
-# one top-level <!channel> to every project alert and final audit report.
+# <!channel> to notification text and the first visible block of every project
+# alert and final audit report.
 # Set `none` only for an emergency paging opt-out. `here`/`everyone` are
 # neutralized to `none`.
 SLACK_CRITICAL_MENTION=channel

@@ -215,26 +215,27 @@ test('an unauthorized bot-token payload leaves the delivered message mention-fre
   assert.match(body.text, /Critical SEO Alert/, 'the alert itself is intact');
 });
 
-test('an authorized alert is delivered with exactly one <!channel> over the bot token', async () => {
+test('an authorized alert delivers <!channel> in both Slack representations over the bot token', async () => {
   const fetchImpl = fetchQueue([jsonRes({ ok: true })]);
   const sender = createSlackSender({ config: botConfig(), fetchImpl, sleepFn: noSleep });
 
   await sender.send(criticalAlert('channel'));
   const body = JSON.parse(fetchImpl.calls[0].init.body);
-  assert.equal(countBroadMentions(body), 1, 'one token across text AND blocks');
+  assert.equal(countBroadMentions(body), 2, 'one token in text and one in the visible block');
   assert.match(body.text, /^<!channel> :rotating_light:/);
-  assert.ok(!/<!(channel|here|everyone)/.test(body.blocks[0].text.text), 'the visible block carries no duplicate');
+  assert.match(body.blocks[0].text.text, /^<!channel> :rotating_light:/);
   assert.equal(body.channel, 'C0123456789', 'delivery uses the immutable channel ID, not a name');
 });
 
-test('an authorized alert is delivered with exactly one <!channel> over a webhook', async () => {
+test('an authorized alert delivers <!channel> in both representations over a webhook', async () => {
   const fetchImpl = fetchQueue([new Response('ok', { status: 200 })]);
   const sender = createSlackSender({ config: webhookConfig(), fetchImpl, sleepFn: noSleep });
 
   await sender.send(criticalAlert('channel'));
   const body = JSON.parse(fetchImpl.calls[0].init.body);
-  assert.equal(countBroadMentions(body), 1);
+  assert.equal(countBroadMentions(body), 2);
   assert.match(body.text, /^<!channel> :rotating_light:/);
+  assert.match(body.blocks[0].text.text, /^<!channel> :rotating_light:/);
 });
 
 test('the internal authorization field never reaches Slack, on either method', async () => {
@@ -308,13 +309,13 @@ test('a webhook payload gets the same last-mile stripping', async () => {
   assert.ok(!body.text.includes('@all'));
 });
 
-test('an authorized message keeps exactly one mention across delivery retries', async () => {
+test('an authorized message keeps both mention representations across delivery retries', async () => {
   const fetchImpl = fetchQueue([jsonRes({ ok: false, error: 'internal_error' }), jsonRes({ ok: true })]);
   const sender = createSlackSender({ config: botConfig(), fetchImpl, sleepFn: noSleep });
 
   await sender.send(criticalAlert('channel'));
   assert.equal(fetchImpl.calls.length, 2);
   for (const call of fetchImpl.calls) {
-    assert.equal(countBroadMentions(JSON.parse(call.init.body)), 1, 'no accumulation across attempts');
+    assert.equal(countBroadMentions(JSON.parse(call.init.body)), 2, 'no accumulation across attempts');
   }
 });

@@ -10,9 +10,9 @@
  *  - a critical alert is ONE short, scannable message: open P0 total, header,
  *    project, lifecycle counts, at most MAX_VISIBLE_CRITICAL_ISSUES issues,
  *    technical checks, short audit id
- *  - the ONLY broad mention this module can emit is one top-level `<!channel>`
- *    on an alert explicitly authorized by configuration; every other token is
- *    stripped (see the mention section below)
+ *  - the ONLY broad mention this module can emit is the same authorized
+ *    `<!channel>` in top-level notification text and the first visible block;
+ *    every other token is stripped (see the mention section below)
  *  - presentation-only cleanup: the stored audit finding is never modified
  *  - safe mrkdwn escaping of &, <, > for every value that came from the audit
  *  - blocks always accompany a populated plain-text fallback
@@ -42,9 +42,9 @@ export const SHORT_ID_LENGTH = 8;
 // the alert title, or any audit-controlled string. The internal field is
 // removed again by `sanitizeSlackMessage()` before the payload is transmitted.
 //
-// `sanitizeSlackMessage()` is the last-mile control: it keeps at most the ONE
-// authorized `<!channel>` and strips every other broad-mention token, in every
-// form Slack accepts, from the top-level text and from every block. A payload
+// `sanitizeSlackMessage()` is the last-mile control: it keeps at most one
+// authorized `<!channel>` per Slack representation and strips every other
+// broad-mention token. A payload
 // serialized into SQLite before this change carries no `mentionPolicy`, so a
 // `retry-notifications` replay of it is stripped exactly as before.
 
@@ -105,7 +105,7 @@ export function countBroadMentions(value) {
   return text.match(BROAD_MENTION_GLOBAL)?.length ?? 0;
 }
 
-/** A budget of authorized tokens, shared across one message's text and blocks. */
+/** A budget of authorized tokens for one Slack payload representation. */
 function createMentionAllowance(policy) {
   return { remaining: policy === CHANNEL_MENTION_MODE ? 1 : 0 };
 }
@@ -152,10 +152,10 @@ export function stripBroadMentions(text) {
 }
 
 /**
- * Return the outbound copy of a Slack message: at most the one `<!channel>`
- * the message was explicitly authorized to carry, every other broad mention
- * removed from the top-level text and from all mrkdwn block texts, and the
- * internal authorization field deleted so only Slack-supported fields remain.
+ * Return the outbound copy of a Slack message: at most one `<!channel>` in
+ * top-level notification text and one in the Block Kit body when explicitly
+ * authorized, every other broad mention removed, and the internal authorization
+ * field deleted so only Slack-supported fields remain.
  *
  * The input is never mutated — stored notification history stays exactly as it
  * was written, and a retry re-derives the same outbound payload from it.
@@ -164,22 +164,25 @@ export function sanitizeSlackMessage(message) {
   if (!message || typeof message !== 'object') return message;
 
   const policy = mentionPolicyOf(message);
-  const allowance = createMentionAllowance(policy);
+  const textAllowance = createMentionAllowance(policy);
+  const blockAllowance = createMentionAllowance(policy);
 
-  // Text first, then blocks in order, so the surviving token is deterministic.
-  const text = enforceBroadMentions(message.text, allowance);
+  // Slack consumes top-level text for notifications but renders `blocks` when
+  // present. Each representation gets the same single authorized token so the
+  // mention both notifies and appears in the visible message.
+  const text = enforceBroadMentions(message.text, textAllowance);
   const blocks = Array.isArray(message.blocks)
     ? message.blocks.map((block) => {
         if (!block || typeof block !== 'object') return block;
         let next = block;
         if (block.text && typeof block.text === 'object' && typeof block.text.text === 'string') {
-          const cleaned = enforceBroadMentions(block.text.text, allowance);
+          const cleaned = enforceBroadMentions(block.text.text, blockAllowance);
           if (cleaned !== block.text.text) next = { ...next, text: { ...block.text, text: cleaned } };
         }
         if (Array.isArray(block.elements)) {
           const elements = block.elements.map((el) =>
             el && typeof el === 'object' && typeof el.text === 'string'
-              ? { ...el, text: enforceBroadMentions(el.text, allowance) }
+              ? { ...el, text: enforceBroadMentions(el.text, blockAllowance) }
               : el,
           );
           if (elements.some((el, i) => el !== block.elements[i])) next = { ...next, elements };
@@ -618,9 +621,13 @@ export function buildProjectMessages({
   const mentionAuthorized = mentionPolicy === CHANNEL_MENTION_MODE;
   if (!mentionAuthorized) return [{ text, blocks }];
 
-  // Slack uses top-level `text` for notifications. Putting the sole token there
-  // makes @channel paging reliable even when Block Kit controls the visible
-  // layout, while avoiding duplicate tokens in the same payload.
+  // Slack uses top-level `text` for notifications and renders `blocks` when
+  // present. Put the token in both representations so it triggers the channel
+  // notification and is visible to users. Slack still receives one message.
+  blocks[0] = {
+    ...blocks[0],
+    text: { ...blocks[0].text, text: `${AUTHORIZED_CHANNEL_MENTION} ${blocks[0].text.text}` },
+  };
   return [{
     text: enforceCharacterBudget(
       `${AUTHORIZED_CHANNEL_MENTION} ${text}`,
@@ -726,9 +733,14 @@ export function buildRunSummaryMessage({
 
     const body = lines.join('\n');
     if (mentionPolicy !== CHANNEL_MENTION_MODE) return { text: body, blocks: textToBlocks(body) };
+    const blocks = textToBlocks(body);
+    blocks[0] = {
+      ...blocks[0],
+      text: { ...blocks[0].text, text: `${AUTHORIZED_CHANNEL_MENTION} ${blocks[0].text.text}` },
+    };
     return {
       text: `${AUTHORIZED_CHANNEL_MENTION} ${body}`,
-      blocks: textToBlocks(body),
+      blocks,
       [MENTION_POLICY_FIELD]: CHANNEL_MENTION_MODE,
     };
   }
@@ -770,9 +782,14 @@ export function buildRunSummaryMessage({
 
   const body = lines.join('\n');
   if (mentionPolicy !== CHANNEL_MENTION_MODE) return { text: body, blocks: textToBlocks(body) };
+  const blocks = textToBlocks(body);
+  blocks[0] = {
+    ...blocks[0],
+    text: { ...blocks[0].text, text: `${AUTHORIZED_CHANNEL_MENTION} ${blocks[0].text.text}` },
+  };
   return {
     text: `${AUTHORIZED_CHANNEL_MENTION} ${body}`,
-    blocks: textToBlocks(body),
+    blocks,
     [MENTION_POLICY_FIELD]: CHANNEL_MENTION_MODE,
   };
 }

@@ -172,8 +172,9 @@ Nothing in this part modifies anything.
       - REOPENED → alerts
       - RESOLVED → updates
       - UNCHANGED → does **not** repeat in `new_or_regressed`
-      - every emitted project alert carries exactly one top-level `<!channel>`
-      - the end-of-run final audit report carries exactly one `<!channel>`
+      - every project alert carries `<!channel>` in notification text and the
+        first visible block
+      - the final audit report carries the same two representations
       - `<!here>` and `<!everyone>` never appear
 - [ ] **F2. Replay check.** If `notifications list` shows any `PENDING`/`FAILED`
       record created **before** this deployment, run

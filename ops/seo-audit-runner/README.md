@@ -181,7 +181,7 @@ is never emitted.
 
 | Value | Effect |
 |---|---|
-| *(omitted)* / `channel` *(default)* | one top-level `<!channel>` on every emitted Slack message |
+| *(omitted)* / `channel` *(default)* | `<!channel>` in notification text and the first visible block of every emitted Slack message |
 | `none` | emergency opt-out; messages are still delivered without a broad mention |
 | `here` / `everyone` | **accepted, then neutralized to `none`** so existing env files keep validating; neither can become active |
 | anything else | **configuration error** — `validate-config` fails rather than guessing |
@@ -190,7 +190,8 @@ is never emitted.
 value was neutralized, so nothing is silent.
 
 **Exact eligibility.** With `SLACK_CRITICAL_MENTION=channel`, every project
-alert and every end-of-run final report gets one token. Results that do not
+alert and every end-of-run final report gets the mention in both Slack
+representations. Results that do not
 produce a Slack message (for example incomplete evidence by itself, suppressed
 unchanged findings in `new_or_regressed` mode, previews, dry runs, health output
 and ordinary logs) naturally do not page. No P0/P1/P2 scoring rule changed.
@@ -198,15 +199,15 @@ and ordinary logs) naturally do not page. No P0/P1/P2 scoring rule changed.
 **Authorization is data, never text.** The decision travels from configuration
 through the notification pipeline to the formatter as an explicit value; no
 code path grants a mention by searching a rendered message, alert title, or any
-audit-controlled string. The formatter inserts exactly one token at the start
-of top-level `text`, which Slack uses for notification delivery even when Block
-Kit renders the body. The blocks carry no duplicate. Audit-supplied
+audit-controlled string. The formatter inserts the mention at the start of
+top-level `text`, which Slack uses for notification delivery, and at the start
+of the first block so it appears in the rendered message. Audit-supplied
 content is escaped (`<` → `&lt;`), so an issue title, message, URL, project
 name, recommendation, or fix hint cannot inject one.
 
 **Last-mile control.** Slack delivery re-checks every payload immediately
 before transmitting, on the first send and on every `retry-notifications`
-replay: at most the ONE authorized `<!channel>` survives, and every other broad
+replay: at most one authorized `<!channel>` per Slack representation survives, and every other broad
 mention — including `<!here>`, `<!everyone>`, and labeled variants such as
 `<!channel|channel>` — is stripped from the top-level text and from every
 mrkdwn block. Authorization is carried by an internal field on the message,

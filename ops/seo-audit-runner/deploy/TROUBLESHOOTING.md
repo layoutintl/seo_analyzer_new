@@ -145,7 +145,8 @@ retrying the old record cannot succeed for a permanent error.
 **The channel is not notified even though the alert arrived**
 Check `SLACK_CRITICAL_MENTION` with `status` / `validate-config`. The **default
 is `channel`**. Every project alert and final audit report that is actually
-emitted carries one top-level `<!channel>`. If the effective value is `none`,
+emitted carries `<!channel>` in notification text and the first visible block.
+If the effective value is `none`,
 remove that emergency opt-out or set `SLACK_CRITICAL_MENTION=channel`.
 
 `here` and `everyone` are accepted vocabulary but **neutralized to `none`** and

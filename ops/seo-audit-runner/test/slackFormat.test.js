@@ -68,43 +68,43 @@ const BROAD = /<!(channel|here|everyone)(\|[^>]*)?>/;
 /** Every broad-mention token in a whole message (text + blocks). */
 const mentionsIn = (message) => countBroadMentions(message);
 
-test('a Production NEW P0 alert carries exactly one <!channel> when authorized', () => {
+test('a Production NEW P0 alert carries <!channel> in notification text and the visible block', () => {
   const [message] = buildProjectMessages(
     baseArgs(lc({ new: [mkIssue(1)] }), { mentionPolicy: 'channel' }),
   );
 
-  assert.equal(mentionsIn(message), 1, 'exactly one token in the entire message');
+  assert.equal(mentionsIn(message), 2, 'one token in each Slack representation');
   assert.equal(message.mentionPolicy, 'channel', 'the message is stamped as authorized');
   assert.match(
     message.text,
     /^<!channel> :rotating_light: \*Total Critical Issues: 1\*/,
     'the token opens the notification fallback',
   );
-  assert.ok(!BROAD.test(message.blocks[0].text.text), 'the Block Kit body keeps no duplicate copy');
+  assert.match(message.blocks[0].text.text, /^<!channel> /, 'the visible block also carries the mention');
   assert.match(message.text, /:rotating_light: \*Critical SEO Alert\*/, 'the existing alert header remains');
   assert.match(message.text, /\*P0:\* 1 new/);
 });
 
-test('a Production REOPENED P0 alert carries exactly one <!channel> when authorized', () => {
+test('a Production REOPENED P0 alert carries <!channel> in both representations', () => {
   const [message] = buildProjectMessages(
     baseArgs(lc({ reopened: [mkIssue(2)] }), { mentionPolicy: 'channel' }),
   );
-  assert.equal(mentionsIn(message), 1);
+  assert.equal(mentionsIn(message), 2);
   assert.match(message.text, /^<!channel> /);
   assert.match(message.text, /\*P0:\* 1 reopened/);
 });
 
-test('NEW and REOPENED P0 together still produce only one token', () => {
+test('NEW and REOPENED P0 together produce one token per representation', () => {
   const [message] = buildProjectMessages(
     baseArgs(lc({ new: [mkIssue(1)], reopened: [mkIssue(2)], resolved: [mkIssue(3)] }), {
       mentionPolicy: 'channel',
     }),
   );
-  assert.equal(mentionsIn(message), 1, 'the NEW/REOPENED P0 authorizes one mention, not one each');
+  assert.equal(mentionsIn(message), 2, 'one notification token and one visible token, not one per issue');
   assert.match(message.text, /\*P0:\* 1 new, 1 reopened \| \*Resolved:\* 1/);
 });
 
-test('a multi-block authorized alert still carries exactly one token', () => {
+test('a multi-block authorized alert carries the mention only in its first block', () => {
   // Force several section blocks by exceeding the 2900-character chunk size.
   // Titles and fix hints are length-capped, so the bulk comes from the URL.
   const long = (n) => mkIssue(n, { pageUrl: `https://example.com/${'p'.repeat(700)}-${n}` });
@@ -112,10 +112,10 @@ test('a multi-block authorized alert still carries exactly one token', () => {
     baseArgs(lc({ new: [long(1), long(2), long(3), long(4), long(5)] }), { mentionPolicy: 'channel' }),
   );
   assert.ok(message.blocks.length > 1, 'this case must actually span multiple blocks');
-  assert.equal(mentionsIn(message), 1);
+  assert.equal(mentionsIn(message), 2);
   assert.ok(
     message.blocks.slice(1).every((b) => !BROAD.test(b.text.text)),
-    'no Block Kit section duplicates the top-level notification token',
+    'only the first Block Kit section carries the visible token',
   );
   assert.ok(
     message.blocks.every((b) => b.text.text.length <= 3000),
@@ -154,13 +154,13 @@ test('unchanged-only and resolved-only alerts mention when channel paging is ena
   const unchanged = buildProjectMessages(
     baseArgs(lc({ unchanged: [mkIssue(3)] }), { mode: 'all_current', mentionPolicy: 'channel' }),
   )[0];
-  assert.equal(mentionsIn(unchanged), 1, 'every emitted alert carries the mention');
+  assert.equal(mentionsIn(unchanged), 2, 'every emitted alert carries both representations');
   assert.equal(unchanged.mentionPolicy, 'channel');
 
   const resolved = buildProjectMessages(
     baseArgs(lc({ resolved: [mkIssue(4)] }), { mentionPolicy: 'channel' }),
   )[0];
-  assert.equal(mentionsIn(resolved), 1, 'resolved alerts carry the mention too');
+  assert.equal(mentionsIn(resolved), 2, 'resolved alerts carry both representations too');
   assert.match(resolved.text, /\*P0:\* none currently open \| \*Resolved:\* 1/);
 });
 
@@ -177,7 +177,7 @@ test('Beta exposure alerts are distinct and carry the configured channel mention
   assert.match(message.text, /:warning: \*Beta SEO Exposure Alert\*/);
   assert.match(message.text, /\*Exposure findings:\* 1 new/);
   assert.match(message.text, /Beta\/Staging seed URL is indexable/);
-  assert.equal(mentionsIn(message), 1);
+  assert.equal(mentionsIn(message), 2);
   assert.equal(message.mentionPolicy, 'channel');
   assert.ok(!/\*P0:\*/.test(message.text));
 });
@@ -199,11 +199,11 @@ test('audit-controlled content cannot inject a broad mention', () => {
         mentionPolicy: policy,
       }),
     );
-    // `channel` authorizes exactly ONE token — the header one this module
-    // adds — no matter how many the audit content spells.
+    // `channel` authorizes exactly the two formatter-owned representations,
+    // no matter how many tokens the audit content spells.
     assert.equal(
       mentionsIn(message),
-      policy === 'channel' ? 1 : 0,
+      policy === 'channel' ? 2 : 0,
       `hostile content must not add tokens (policy=${policy})`,
     );
     assert.match(message.text, /&lt;!channel&gt;/, 'audit content stays escaped and visible');
@@ -240,12 +240,12 @@ test('sanitizeSlackMessage strips an unauthorized payload without mutating the i
   assert.deepEqual(legacy, before, 'the stored payload is never mutated');
 });
 
-test('sanitizeSlackMessage keeps exactly one token for an authorized payload', () => {
+test('sanitizeSlackMessage keeps one token per representation for an authorized payload', () => {
   const authorized = {
     text: '<!channel> :rotating_light: *Critical SEO Alert*',
     mentionPolicy: 'channel',
     blocks: [
-      { type: 'section', text: { type: 'mrkdwn', text: ':rotating_light: *Critical SEO Alert*' } },
+      { type: 'section', text: { type: 'mrkdwn', text: '<!channel> :rotating_light: *Critical SEO Alert*' } },
       // Extra tokens beyond the authorized one are still removed.
       { type: 'section', text: { type: 'mrkdwn', text: 'tail <!channel> <!here> <!channel|channel>' } },
       { type: 'context', elements: [{ type: 'mrkdwn', text: 'ctx <!everyone>' }] },
@@ -254,8 +254,9 @@ test('sanitizeSlackMessage keeps exactly one token for an authorized payload', (
   const before = JSON.parse(JSON.stringify(authorized));
 
   const clean = sanitizeSlackMessage(authorized);
-  assert.equal(countBroadMentions(clean), 1, 'the authorization buys exactly one token');
+  assert.equal(countBroadMentions(clean), 2, 'the authorization buys one token per representation');
   assert.match(clean.text, /^<!channel> :rotating_light:/);
+  assert.match(clean.blocks[0].text.text, /^<!channel> :rotating_light:/);
   assert.ok(!BROAD.test(clean.blocks[1].text.text), 'surplus tokens are stripped');
   assert.deepEqual(authorized, before, 'the stored payload is never mutated');
 });

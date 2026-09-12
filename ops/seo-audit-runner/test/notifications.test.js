@@ -785,7 +785,7 @@ test('the mention eligibility rule depends only on the channel setting', () => {
   );
 });
 
-test('an opted-in Production NEW P0 alert carries exactly one <!channel>', async () => {
+test('a Production NEW P0 alert carries <!channel> in notification text and the visible block', async () => {
   const { db, store } = freshStore();
   const sender = mockSender();
   const pipeline = pipelineWith(store, sender, { slackCriticalMention: 'channel' });
@@ -795,19 +795,19 @@ test('an opted-in Production NEW P0 alert carries exactly one <!channel>', async
   });
 
   const message = sender.sent[0];
-  assert.equal(mentions(message), 1, 'exactly one token across text and blocks');
+  assert.equal(mentions(message), 2, 'one token in each Slack representation');
   assert.match(
     message.text,
     /^<!channel> :rotating_light: \*Total Critical Issues: 1\*/,
   );
   assert.match(message.blocks[0].text.text, /:rotating_light: \*Critical SEO Alert\*/);
-  assert.ok(!/<!/.test(message.blocks[0].text.text), 'the Block Kit body keeps no duplicate copy');
+  assert.match(message.blocks[0].text.text, /^<!channel> /, 'the rendered alert visibly includes @channel');
   assert.match(message.text, /\*P0:\* 1 new/, 'the alert itself is unchanged');
   assert.ok(!message.text.includes('@all'), 'never a literal @all');
   db.close();
 });
 
-test('an opted-in Production REOPENED P0 alert carries exactly one <!channel>', async () => {
+test('a Production REOPENED P0 alert carries both mention representations', async () => {
   const { db, store } = freshStore();
   const sender = mockSender();
   const pipeline = pipelineWith(store, sender, { slackCriticalMention: 'channel' });
@@ -822,8 +822,8 @@ test('an opted-in Production REOPENED P0 alert carries exactly one <!channel>', 
   assert.equal(third.lifecycleCounts.reopened, 1);
   assert.equal(sender.sent.length, 3);
   assert.match(sender.sent[2].text, /\*P0:\* 1 reopened/);
-  assert.equal(mentions(sender.sent[2]), 1, 'the REOPENED P0 alert pages once');
-  assert.equal(mentions(sender.sent[1]), 1, 'a RESOLVED-only alert also pages');
+  assert.equal(mentions(sender.sent[2]), 2, 'the REOPENED P0 alert carries both representations');
+  assert.equal(mentions(sender.sent[1]), 2, 'a RESOLVED-only alert also carries both');
   db.close();
 });
 
@@ -865,14 +865,14 @@ test('every real Production P0 condition pages on NEW and REOPENED only', async 
     assert.equal(resolved.lifecycleCounts.resolved, 1, `${condition.message}: RESOLVED`);
     assert.equal(reopened.lifecycleCounts.reopened, 1, `${condition.message}: REOPENED`);
     assert.equal(sender.sent.length, 3, `${condition.message}: NEW, RESOLVED, and REOPENED messages`);
-    assert.equal(mentions(sender.sent[0]), 1, `${condition.message}: NEW pages exactly once`);
-    assert.equal(mentions(sender.sent[1]), 1, `${condition.message}: RESOLVED pages exactly once`);
-    assert.equal(mentions(sender.sent[2]), 1, `${condition.message}: REOPENED pages exactly once`);
+    assert.equal(mentions(sender.sent[0]), 2, `${condition.message}: NEW has both representations`);
+    assert.equal(mentions(sender.sent[1]), 2, `${condition.message}: RESOLVED has both representations`);
+    assert.equal(mentions(sender.sent[2]), 2, `${condition.message}: REOPENED has both representations`);
     db.close();
   }
 });
 
-test('a NEW and a REOPENED P0 in one alert still page the channel only once', async () => {
+test('a NEW and a REOPENED P0 in one alert still use only the two Slack representations', async () => {
   const { db, store } = freshStore();
   const sender = mockSender();
   const pipeline = pipelineWith(store, sender, { slackCriticalMention: 'channel' });
@@ -885,7 +885,7 @@ test('a NEW and a REOPENED P0 in one alert still page the channel only once', as
 
   assert.equal(third.notificationCounts.reopened, 1);
   assert.equal(third.notificationCounts.new, 1);
-  assert.equal(mentions(sender.sent.at(-1)), 1, 'one mention, authorized once by the NEW/REOPENED P0');
+  assert.equal(mentions(sender.sent.at(-1)), 2, 'one mention in each Slack representation');
   db.close();
 });
 
@@ -935,8 +935,8 @@ test('an unchanged-only alert carries the channel mention (all_current)', async 
 
   assert.equal(second.lifecycleCounts.unchanged, 1);
   assert.equal(sender.sent.length, 2);
-  assert.equal(mentions(sender.sent[0]), 1, 'the first alert was NEW and pages');
-  assert.equal(mentions(sender.sent[1]), 1, 'the UNCHANGED-only alert pages too');
+  assert.equal(mentions(sender.sent[0]), 2, 'the first alert carries both representations');
+  assert.equal(mentions(sender.sent[1]), 2, 'the UNCHANGED-only alert carries both too');
   db.close();
 });
 
@@ -951,7 +951,7 @@ test('a resolved-only alert carries the channel mention', async () => {
   });
 
   assert.equal(second.notificationCounts.resolved, 1);
-  assert.equal(mentions(sender.sent[1]), 1);
+  assert.equal(mentions(sender.sent[1]), 2);
   assert.match(sender.sent[1].text, /\*Resolved:\* 1/);
   db.close();
 });
@@ -969,7 +969,7 @@ test('a Beta exposure alert pages the channel when enabled', async () => {
   });
 
   assert.match(sender.sent[0].text, /Beta SEO Exposure Alert/);
-  assert.equal(mentions(sender.sent[0]), 1, 'every emitted Beta alert carries the mention');
+  assert.equal(mentions(sender.sent[0]), 2, 'every emitted Beta alert carries both representations');
   db.close();
 });
 
@@ -1018,7 +1018,7 @@ test('the final report carries a broad mention when channel paging is enabled', 
 
   const summary = sender.sent.at(-1);
   assert.match(summary.text, /SEO Audit Final Report/);
-  assert.equal(mentions(summary), 1);
+  assert.equal(mentions(summary), 2);
   assert.equal(summary.mentionPolicy, 'channel', 'the report is stamped as authorized');
   assert.ok(!summary.text.includes('@all'));
   db.close();
@@ -1051,7 +1051,7 @@ test('failed, timed-out, incomplete, skipped and deferred results page only thro
     },
   });
   assert.equal(sender.sent.length, 1);
-  assert.equal(mentions(sender.sent[0]), 1, 'the operational final report pages the channel');
+  assert.equal(mentions(sender.sent[0]), 2, 'the operational final report carries both representations');
   db.close();
 });
 
@@ -1199,7 +1199,7 @@ test('a retry resends the persisted body verbatim rather than rebuilding it', as
 
 const laterIso = () => new Date(Date.now() + 7 * 3600_000).toISOString();
 
-test('an authorized alert persists its one mention and its authorization', async () => {
+test('an authorized alert persists both mention representations and its authorization', async () => {
   const { db, store } = freshStore();
   const failing = mockSender({ failWith: new SlackRetryableError('503') });
   const pipeline = pipelineWith(store, failing, { slackCriticalMention: 'channel' });
@@ -1211,11 +1211,11 @@ test('an authorized alert persists its one mention and its authorization', async
   const [row] = store.listRetryableNotifications({ now: laterIso() });
   const stored = JSON.parse(row.payload_json)[0];
   assert.equal(stored.mentionPolicy, 'channel', 'the authorization is persisted with the payload');
-  assert.equal(countBroadMentions(stored), 1, 'and exactly one token with it');
+  assert.equal(countBroadMentions(stored), 2, 'and both representation tokens with it');
   db.close();
 });
 
-test('a retry of an authorized notification still delivers exactly one mention', async () => {
+test('a retry of an authorized notification still delivers both representations', async () => {
   const { db, store } = freshStore();
   const failing = mockSender({ failWith: new SlackRetryableError('503') });
   const pipeline = pipelineWith(store, failing, { slackCriticalMention: 'channel' });
@@ -1234,7 +1234,7 @@ test('a retry of an authorized notification still delivers exactly one mention',
   assert.equal(summary.sent, 1);
   // The pipeline hands the stored payload to the sender; the sender's own
   // last-mile sanitizer is what Slack actually receives.
-  assert.equal(countBroadMentions(sanitizeSlackMessage(sender.sent[0])), 1, 'no accumulation, no loss');
+  assert.equal(countBroadMentions(sanitizeSlackMessage(sender.sent[0])), 2, 'no accumulation, no loss');
   assert.equal(store.getNotification(row.id).status, 'DELIVERED');
   assert.equal(store.getNotification(row.id).payload_json, storedBefore, 'the stored row is not rewritten');
   db.close();

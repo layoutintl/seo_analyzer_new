@@ -163,7 +163,8 @@ export function createSlackSender({
      * @throws {SlackRetryableError} transient failure after all retries
      */
     async send(rawMessage) {
-      // Last-mile mention control. A message may keep ONE `<!channel>` only if
+      // Last-mile mention control. A message may keep one `<!channel>` in both
+      // Slack representations (top-level notification text and visible blocks) if
       // it carries the notification pipeline's explicit internal
       // authorization; every other broad mention — `<!channel>`, `<!here>`,
       // `<!everyone>` and labeled variants such as `<!channel|channel>` — is
@@ -182,15 +183,15 @@ export function createSlackSender({
       // means a bug in the sanitizer, so we refuse to transmit rather than
       // risk paging a channel on every retry. Fewer tokens than allowed is
       // always safe and is delivered normally.
-      const allowed = policy === CHANNEL_MENTION_MODE ? 1 : 0;
+      const allowed = policy === CHANNEL_MENTION_MODE ? 2 : 0;
       const found = countBroadMentions(body);
       if (found > allowed) {
         throw new SlackPermanentError(
           `Refusing to send: outbound payload carries ${found} broad mention(s), at most ${allowed} allowed`,
         );
       }
-      if (found === 1) {
-        logger?.debug?.('Delivering an authorized Slack message with one top-level <!channel>');
+      if (found > 0) {
+        logger?.debug?.(`Delivering an authorized Slack message with ${found} <!channel> representation(s)`);
       } else if (countBroadMentions(rawMessage) > found) {
         logger?.debug?.('Stripped an unauthorized broad mention from a Slack payload before delivery');
       }
